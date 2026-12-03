@@ -66,7 +66,7 @@ SonarQube complète les tests et la revue de code. Il ne prouve pas l’absence 
 
 ### Rôle des Dockerfiles existants
 
-Le `Dockerfile` à la racine contient des étapes multi-stage pour construire Angular et Spring Boot, puis des cibles `front`, `back` et `standalone`. Les images front et back peuvent être produites séparément ; la cible `standalone` regroupe Caddy et Spring Boot dans un conteneur commun. Le `.dockerignore` exclut déjà certains artefacts locaux tels que `node_modules`, `dist` et `back/build`.
+Lors du cadrage initial, le `Dockerfile` à la racine contenait des étapes multi-stage et trois cibles : `front`, `back` et `standalone`. Cette cible regroupait Caddy et Spring Boot dans un conteneur commun. La mise en œuvre décrite dans [la documentation technique](documentation-technique.md) conserve les deux services séparés dans Compose et remplace la cible standalone. Le `.dockerignore` exclut certains artefacts locaux tels que `node_modules`, `dist` et `back/build`.
 
 La CI doit d’abord valider les applications en dehors de Docker, puis construire les images à partir du commit validé. Elle ne publie pas d’image depuis une pull request. La construction de conteneurs doit réutiliser les sorties de build lorsque cela est possible, limiter le contenu de l’image finale et employer des versions de base explicites. Les décalages de versions Java et le port exposé par la cible `back` seront harmonisés avant de considérer ces images comme prêtes pour la production.
 
@@ -74,7 +74,7 @@ La cible `standalone` est conservée pour faciliter la démonstration et l’exe
 
 ### Rôle de docker-compose
 
-Aucun fichier `docker-compose.yml` n’est actuellement présent. Je prévois d’utiliser Docker Compose pour le développement local et la recette afin de démarrer le front, le back et, si nécessaire, une base de données avec leurs ports, réseaux et variables d’environnement déclarés au même endroit.
+Lors du cadrage initial, aucun fichier `docker-compose.yml` n’était présent. La configuration Compose a depuis été ajoutée pour démarrer le front et le back ; ses services, ports et commandes sont décrits dans [la documentation technique](documentation-technique.md). La base HSQLDB reste embarquée dans l’application de démonstration.
 
 Compose sert à orchestrer les services d’un environnement ; il ne remplace ni les builds CI, ni le registre d’images, ni la plateforme de déploiement. Les secrets de production ne sont pas inscrits en clair dans le fichier Compose. Les paramètres locaux sont fournis par un fichier d’environnement non versionné ou par le mécanisme de secrets de la plateforme.
 

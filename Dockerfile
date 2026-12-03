@@ -1,57 +1,53 @@
-FROM node:20-bookworm-slim as front-build
-
-COPY ./front /src
+FROM node:20-bookworm-slim AS frontend-build
 
 WORKDIR /src
 
-RUN npm ci \
-    && npx @angular/cli build --optimization
+COPY front/package*.json ./
+RUN npm ci
 
-FROM gradle:jdk17 as back-build
+COPY front/ ./
+ARG API_BASE_URL=http://localhost:8080
+RUN sed -i "s|http://localhost:8080|${API_BASE_URL}|" src/app/config.ts \
+    && npm run build
 
-COPY ./back /src
+FROM eclipse-temurin:17-jdk-alpine-3.24 AS backend-build
 
-WORKDIR /src
+WORKDIR /workspace
 
-RUN ./gradlew build
+COPY back/ ./
+RUN sed -i 's/\r$//' gradlew \
+    && chmod +x gradlew \
+    && ./gradlew --no-daemon clean bootJar
 
-FROM alpine:3.19 as front
+FROM caddy:2.11.9-alpine AS front
 
-COPY --from=front-build /src/dist/microcrm/browser /app/front
-COPY misc/docker/Caddyfile /app/Caddyfile
+RUN addgroup -S -g 10002 caddyapp \
+    && adduser -S -u 10002 -G caddyapp caddyapp \
+    && mkdir -p /data /config /srv \
+    && chown -R 10002:10002 /data /config /srv
 
-RUN apk add caddy
+COPY --from=frontend-build --chown=10002:10002 /src/dist/microcrm/browser /srv
+COPY --chown=10002:10002 misc/docker/Caddyfile /etc/caddy/Caddyfile
 
-WORKDIR /app
+USER 10002:10002
 
-EXPOSE 80
-EXPOSE 443
+EXPOSE 8080
 
-CMD ["/usr/sbin/caddy", "run"]
+FROM eclipse-temurin:17-jre-alpine-3.24 AS back
 
-FROM alpine:3.19 as back
-
-COPY --from=back-build /src/build/libs/microcrm-0.0.1-SNAPSHOT.jar /app/back/microcrm-0.0.1-SNAPSHOT.jar
-
-RUN apk add openjdk21-jre-headless
-
-WORKDIR /app
-
-EXPOSE 4200
-
-CMD ["java", "-jar", "/app/back/microcrm-0.0.1-SNAPSHOT.jar"]
-
-FROM alpine:3.19 as standalone
-
-COPY --from=front / /
-COPY --from=back / /
-COPY misc/docker/supervisor.ini /app/supervisor.ini
-
-RUN apk add supervisor
+RUN apk add --no-cache curl \
+    && addgroup -S -g 10001 spring \
+    && adduser -S -u 10001 -G spring spring
 
 WORKDIR /app
 
-CMD ["/usr/bin/supervisord", "-c", "/app/supervisor.ini"]
+COPY --from=backend-build --chown=10001:10001 /workspace/build/libs/microcrm-0.0.1-SNAPSHOT.jar /app/app.jar
 
+USER 10001:10001
 
+EXPOSE 8080
 
+HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=5 \
+    CMD curl --fail --silent http://127.0.0.1:8080/persons || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

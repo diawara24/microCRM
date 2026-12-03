@@ -1,0 +1,33 @@
+services:
+  backend:
+    build:
+      context: .
+      target: back
+    image: microcrm-back:local
+    ports:
+      - "${API_PORT:-8081}:8080"
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  frontend:
+    build:
+      context: .
+      target: front
+      args:
+        API_BASE_URL: "http://localhost:${API_PORT:-8081}"
+    image: microcrm-front:local
+    ports:
+      - "${FRONT_PORT:-4200}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
