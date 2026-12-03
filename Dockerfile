@@ -10,7 +10,7 @@ ARG API_BASE_URL=http://localhost:8080
 RUN sed -i "s|http://localhost:8080|${API_BASE_URL}|" src/app/config.ts \
     && npm run build
 
-FROM eclipse-temurin:17-jdk-alpine-3.24 AS backend-build
+FROM eclipse-temurin:24-jdk-alpine-3.22 AS backend-build
 
 WORKDIR /workspace
 
@@ -33,7 +33,7 @@ USER 10002:10002
 
 EXPOSE 8080
 
-FROM eclipse-temurin:17-jre-alpine-3.24 AS back
+FROM eclipse-temurin:24-jre-alpine-3.22 AS back
 
 RUN apk add --no-cache curl \
     && addgroup -S -g 10001 spring \
