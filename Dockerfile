@@ -1,4 +1,4 @@
-FROM node as front-build
+FROM node:20-bookworm-slim as front-build
 
 COPY ./front /src
 

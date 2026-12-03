@@ -88,6 +88,12 @@ Compose sert à orchestrer les services d’un environnement ; il ne remplace ni
 
 À ce stade, le dépôt ne définit ni registre, ni environnement d’hébergement, ni secrets de déploiement. Le premier objectif réaliste est donc une CI de validation et de construction d’images. La publication puis le déploiement automatisé seront activés lorsque ces cibles et leurs accès auront été définis.
 
+## Mise en œuvre de la CI
+
+Le workflow `.github/workflows/ci.yml` applique ces règles sur les pull requests vers `main`, les push sur `main`, les tags `v*` et une exécution hebdomadaire. Il lance les tests et builds des deux applications, transmet les rapports de couverture à SonarQube Cloud et construit les images front/back après validation de `main` ou d’un tag. Il ne publie pas les images dans un registre et ne déploie pas l’application.
+
+Pour activer l’analyse SonarQube Cloud, le dépôt doit être importé dans l’organisation SonarQube Cloud correspondante et le secret GitHub `SONAR_TOKEN` doit être créé. Les valeurs `sonar.organization` et `sonar.projectKey` dans `sonar-project.properties` doivent correspondre aux identifiants affichés par ce projet. L’analyse sur une pull request issue d’un fork est ignorée, car les secrets GitHub ne sont pas transmis à ces exécutions.
+
 ## Critères de réussite
 
 - Une pull request ne peut pas être fusionnée si les tests front ou back, les builds ou la Quality Gate échouent.
