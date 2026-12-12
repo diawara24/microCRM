@@ -83,7 +83,7 @@ jobs:
             back/build/reports/jacoco/test/jacocoTestReport.xml
 
   build-images:
-    name: Build Docker images
+    name: Publish Docker images
     needs: validate
     if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
@@ -93,8 +93,40 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build front-end image
-        run: docker build --target front --tag microcrm-front:${GITHUB_SHA} .
+      - name: Log in to Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
 
-      - name: Build back-end image
-        run: docker build --target back --tag microcrm-back:${GITHUB_SHA} .
+      - name: Build and publish front-end image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        shell: bash
+        run: |
+          image="$DOCKERHUB_USERNAME/microcrm-front"
+          docker build --target front --build-arg API_BASE_URL=http://localhost:8081 --tag "$image:$GITHUB_SHA" .
+          docker push "$image:$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            docker tag "$image:$GITHUB_SHA" "$image:latest"
+            docker push "$image:latest"
+          else
+            docker tag "$image:$GITHUB_SHA" "$image:${GITHUB_REF_NAME}"
+            docker push "$image:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Build and publish back-end image
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        shell: bash
+        run: |
+          image="$DOCKERHUB_USERNAME/microcrm-back"
+          docker build --target back --tag "$image:$GITHUB_SHA" .
+          docker push "$image:$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            docker tag "$image:$GITHUB_SHA" "$image:latest"
+            docker push "$image:latest"
+          else
+            docker tag "$image:$GITHUB_SHA" "$image:${GITHUB_REF_NAME}"
+            docker push "$image:${GITHUB_REF_NAME}"
+          fi

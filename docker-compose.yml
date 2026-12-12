@@ -1,9 +1,7 @@
 services:
   backend:
-    build:
-      context: .
-      target: back
-    image: microcrm-back:local
+    image: ${DOCKERHUB_USERNAME:?Définissez DOCKERHUB_USERNAME}/microcrm-back:latest
+    pull_policy: always
     ports:
       - "${API_PORT:-8081}:8080"
     init: true
@@ -16,12 +14,8 @@ services:
       - ALL
 
   frontend:
-    build:
-      context: .
-      target: front
-      args:
-        API_BASE_URL: "http://localhost:${API_PORT:-8081}"
-    image: microcrm-front:local
+    image: ${DOCKERHUB_USERNAME:?Définissez DOCKERHUB_USERNAME}/microcrm-front:latest
+    pull_policy: always
     ports:
       - "${FRONT_PORT:-4200}:8080"
     depends_on:

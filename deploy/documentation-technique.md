@@ -23,11 +23,11 @@ Les étapes s’exécutent dans cet ordre :
 4. Exécuter `clean build jacocoTestReport` avec le Gradle Wrapper : la compilation, les tests JUnit et le rapport de couverture Java sont produits dans cette étape.
 5. Envoyer les sources et rapports de couverture à SonarQube Cloud. L’attente du résultat de la Quality Gate est activée ; un échec fait échouer le job.
 6. Téléverser les rapports de tests et de couverture comme artefact GitHub, même si une étape précédente échoue.
-7. Après succès du job de validation uniquement, construire les images `front` et `back` quand le workflow est déclenché par un push sur `main` ou par un tag `v*`.
+7. Après succès du job de validation uniquement, construire et publier les images `front` et `back` sur Docker Hub quand le workflow est déclenché par un push sur `main` ou par un tag `v*`.
 
 J’utilise Node 20 car la version Angular 17 du dépôt ne prend pas en charge les versions plus récentes de Node. Java 17 correspond à la cible définie dans le build Gradle. Les dépendances npm sont mises en cache à partir de `front/package-lock.json`, et Gradle à partir de ses fichiers de build et du wrapper. Les actions GitHub externes sont épinglées à des SHA complets ; Dependabot propose leurs mises à jour chaque semaine.
 
-Les jobs de validation ne publient pas les images et ne réalisent pas de déploiement cloud. Ils produisent les contrôles CI et, sur `main` ou les tags de version, construisent les images locales de CI. Le déploiement et la publication dans un registre restent hors du périmètre actuel.
+Les jobs de validation ne réalisent pas de déploiement cloud. Après leur succès, le job `build-images` se connecte à Docker Hub avec les secrets Actions `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN`, construit les deux images et les publie sur les push vers `main` et les tags `v*`. Chaque image reçoit le SHA du commit ; `main` met aussi à jour `latest`, tandis qu’un tag de version publie le tag correspondant. Le lancement sur un hébergeur reste hors du périmètre actuel.
 
 ### 2.2 Scripts d’automatisation
 
@@ -42,9 +42,6 @@ npm run build
 # Dans back/
 ./gradlew --no-daemon clean build jacocoTestReport
 
-# À la racine, après validation sur main ou un tag de version
-docker build --target front --tag microcrm-front:<sha-du-commit> .
-docker build --target back --tag microcrm-back:<sha-du-commit> .
 ```
 
 `npm ci` reproduit l’installation du lockfile. Les options de `npm test` arrêtent Karma après une exécution, lancent Chrome en mode headless et produisent le rapport LCOV lu par SonarQube. Le build Gradle lance les tests via `build` et génère le rapport JaCoCo XML. Les chemins de sources, de classes compilées et de couverture sont regroupés dans `sonar-project.properties`.
@@ -80,33 +77,33 @@ J’ai supprimé le besoin de la cible `standalone` qui faisait tourner Caddy et
 
 Le fichier `docker-compose.yml` orchestre deux services :
 
-- `backend` construit la cible `back`, publie l’API sur `localhost:8081` par défaut et utilise le contrôle de santé du Dockerfile ;
-- `frontend` construit la cible `front`, sert l’application sur `http://localhost:4200` et attend que l’API soit déclarée saine.
+- `backend` télécharge l’image `microcrm-back:latest`, publie l’API sur `localhost:8081` par défaut et utilise le contrôle de santé du Dockerfile ;
+- `frontend` télécharge l’image `microcrm-front:latest`, sert l’application sur `http://localhost:4200` et attend que l’API soit déclarée saine.
 
-Je ne lance pas de conteneur de base de données distinct : HSQLDB est embarquée comme base en mémoire par l’application de démonstration. Les données ne sont donc pas conservées après la suppression ou le redémarrage du conteneur. Compose construit les cibles décrites dans le fichier et démarre les services avec leurs ports et leur dépendance de santé, comme décrit dans la [documentation Compose](https://docs.docker.com/compose/).
+Je ne lance pas de conteneur de base de données distinct : HSQLDB est embarquée comme base en mémoire par l’application de démonstration. Les données ne sont donc pas conservées après la suppression ou le redémarrage du conteneur. Compose récupère les images publiques Docker Hub en utilisant la variable `DOCKERHUB_USERNAME`, puis démarre les services avec leurs ports et leur dépendance de santé, comme décrit dans la [documentation Compose](https://docs.docker.com/compose/).
 
 Depuis la racine du dépôt, je lance les services avec Docker Compose :
 
-```bash
-docker-compose up --build
+```powershell
+$env:DOCKERHUB_USERNAME = "votre-compte-dockerhub"
+docker compose up -d
 ```
 
 L’interface est disponible à [http://localhost:4200](http://localhost:4200) et l’API à [http://localhost:8081/persons](http://localhost:8081/persons). Le port d’API du front est injecté au moment du build pour que l’adresse appelée par le navigateur corresponde au port publié par Compose. Pour libérer les conteneurs et le réseau après l’essai :
 
 ```bash
-docker-compose down
+docker compose down
 ```
 
-Si l’un de ces ports est déjà utilisé, je peux choisir d’autres ports dans PowerShell sans modifier le projet :
+Si le port du front est déjà utilisé, je peux le changer dans PowerShell sans modifier le projet :
 
 ```powershell
 $env:FRONT_PORT = 4201
-$env:API_PORT = 8082
-docker-compose up --build
+docker compose up -d
 ```
 
-Le front sera alors accessible à `http://localhost:4201` et l’API à `http://localhost:8082`. Le front doit être reconstruit quand `API_PORT` change afin d’intégrer la bonne URL d’API.
+Le front sera alors accessible à `http://localhost:4201`. L’API reste publiée sur `localhost:8081`, adresse incluse dans l’image front.
 
 Les conteneurs sont configurés avec `no-new-privileges`. Le back-end fonctionne en lecture seule et n’a accès qu’à un espace temporaire pour les fichiers runtime. Les deux services s’exécutent sous des utilisateurs non privilégiés, et les secrets ne sont pas intégrés aux images. Avant une publication ou une mise en production, je pourrai ajouter une analyse des images avec un outil comme Trivy ou Twistlock et adapter la terminaison TLS à la plateforme d’hébergement.
 
-J’ai validé la configuration avec `docker compose config --quiet`, puis construit et démarré les services avec `docker-compose up --build --detach`. L’API est passée à l’état `healthy` et les requêtes vers l’interface et `/persons` ont toutes deux renvoyé le code HTTP 200. J’ai également vérifié que les deux images utilisent les UID non privilégiés `10001` (API) et `10002` (Caddy).
+La CI publie les images après validation, et Compose les récupère au démarrage. L’API conserve son contrôle de santé ; les images utilisent les UID non privilégiés `10001` (API) et `10002` (Caddy).

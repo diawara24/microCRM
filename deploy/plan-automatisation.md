@@ -68,7 +68,7 @@ SonarQube complète les tests et la revue de code. Il ne prouve pas l’absence 
 
 Lors du cadrage initial, le `Dockerfile` à la racine contenait des étapes multi-stage et trois cibles : `front`, `back` et `standalone`. Cette cible regroupait Caddy et Spring Boot dans un conteneur commun. La mise en œuvre décrite dans [la documentation technique](documentation-technique.md) conserve les deux services séparés dans Compose et remplace la cible standalone. Le `.dockerignore` exclut certains artefacts locaux tels que `node_modules`, `dist` et `back/build`.
 
-La CI doit d’abord valider les applications en dehors de Docker, puis construire les images à partir du commit validé. Elle ne publie pas d’image depuis une pull request. La construction de conteneurs doit réutiliser les sorties de build lorsque cela est possible, limiter le contenu de l’image finale et employer des versions de base explicites. Les décalages de versions Java et le port exposé par la cible `back` seront harmonisés avant de considérer ces images comme prêtes pour la production.
+La CI valide les applications en dehors de Docker, puis construit les images à partir du commit validé. Elle ne publie pas d’image depuis une pull request. La construction de conteneurs doit réutiliser les sorties de build lorsque cela est possible, limiter le contenu de l’image finale et employer des versions de base explicites. Les décalages de versions Java et le port exposé par la cible `back` seront harmonisés avant de considérer ces images comme prêtes pour la production.
 
 La cible `standalone` est conservée pour faciliter la démonstration et l’exercice. Pour un déploiement durable, je privilégie deux conteneurs distincts : le front servi par Caddy et l’API Spring Boot. Cette séparation permet de déployer, redémarrer et faire évoluer chaque composant indépendamment.
 
@@ -86,11 +86,11 @@ Compose sert à orchestrer les services d’un environnement ; il ne remplace ni
 4. Promouvoir en production les mêmes images déjà vérifiées en recette, sans les reconstruire. Le déploiement de production est déclenché par une version validée et protégé par un environnement GitHub avec approbation si le contexte le demande.
 5. Conserver le digest et le commit de chaque livraison afin de pouvoir identifier la version en cours et revenir à la dernière version stable en cas d’incident.
 
-À ce stade, le dépôt ne définit ni registre, ni environnement d’hébergement, ni secrets de déploiement. Le premier objectif réaliste est donc une CI de validation et de construction d’images. La publication puis le déploiement automatisé seront activés lorsque ces cibles et leurs accès auront été définis.
+La publication sur Docker Hub est activée dans `.github/workflows/ci.yml` après succès des contrôles, pour les push sur `main` et les tags `v*`. Les secrets Actions `DOCKERHUB_USERNAME` et `DOCKERHUB_TOKEN` doivent être configurés ; les images sont publiées avec le SHA du commit et un tag `latest` (branche `main`) ou le nom du tag de version. Le déploiement automatique sur un hébergeur reste à définir. Pour l’essai gratuit, `docker-compose.yml` récupère les images publiques et les lance localement.
 
 ## Mise en œuvre de la CI
 
-Le workflow `.github/workflows/ci.yml` applique ces règles sur les pull requests vers `main`, les push sur `main`, les tags `v*` et une exécution hebdomadaire. Il lance les tests et builds des deux applications, transmet les rapports de couverture à SonarQube Cloud et construit les images front/back après validation de `main` ou d’un tag. Il ne publie pas les images dans un registre et ne déploie pas l’application.
+Le workflow `.github/workflows/ci.yml` applique ces règles sur les pull requests vers `main`, les push sur `main`, les tags `v*` et une exécution hebdomadaire. Il lance les tests et builds des deux applications, transmet les rapports de couverture à SonarQube Cloud et publie sur Docker Hub les images front/back après validation d’un push sur `main` ou d’un tag. Il ne déploie pas l’application sur un hébergeur.
 
 Pour activer l’analyse SonarQube Cloud, le dépôt doit être importé dans l’organisation SonarQube Cloud correspondante et le secret GitHub `SONAR_TOKEN` doit être créé. Les valeurs `sonar.organization` et `sonar.projectKey` dans `sonar-project.properties` doivent correspondre aux identifiants affichés par ce projet. L’analyse sur une pull request issue d’un fork est ignorée, car les secrets GitHub ne sont pas transmis à ces exécutions.
 

@@ -108,16 +108,23 @@ cd back
 
 ### Lancer avec Docker Compose
 
-Depuis la racine du dépôt, construire et démarrer les deux services :
+Les images front et back sont publiées sur Docker Hub après validation du workflow GitHub Actions. Pour tester les dernières images publiées, définissez votre identifiant Docker Hub puis, depuis la racine du dépôt, démarrez les services :
+
+```powershell
+$env:DOCKERHUB_USERNAME = "votre-compte-dockerhub"
+docker compose up -d
+```
+
+Sur Linux ou macOS, vous pouvez définir la variable pour la commande :
 
 ```shell
-docker-compose up --build
+DOCKERHUB_USERNAME=votre-compte-dockerhub docker compose up -d
 ```
 
 Le front-end est disponible sur http://localhost:4200 et l'API sur http://localhost:8081/persons. Pour arrêter les services :
 
 ```shell
-docker-compose down
+docker compose down
 ```
 
-Si ces ports sont occupés, les ports hôte peuvent être changés avec les variables `FRONT_PORT` et `API_PORT`. Le front-end doit être reconstruit après un changement de `API_PORT` afin d'appeler la bonne adresse d'API.
+Compose récupère les images `latest` sur Docker Hub à chaque démarrage. Les dépôts étant publics, `docker login` n'est pas nécessaire pour les télécharger ; il sert à publier des images depuis votre poste. Le front publié appelle l'API sur `localhost:8081` dans le navigateur. Si `API_PORT` est changé, le front continuera d'utiliser le port `8081`.
