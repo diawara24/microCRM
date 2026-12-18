@@ -1,5 +1,10 @@
 
 :8080 {
+	log {
+		output stdout
+		format json
+	}
+
 	root * /srv
 	encode gzip
 	try_files {path} /index.html

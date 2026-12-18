@@ -1,5 +1,8 @@
 services:
   backend:
+    build:
+      context: .
+      target: back
     image: ${DOCKERHUB_USERNAME:?Définissez DOCKERHUB_USERNAME}/microcrm-back:latest
     pull_policy: always
     ports:
@@ -12,8 +15,18 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+        tag: "p7-microcrm-back"
 
   frontend:
+    build:
+      context: .
+      target: front
+      args:
+        API_BASE_URL: "http://localhost:${API_PORT:-8081}"
     image: ${DOCKERHUB_USERNAME:?Définissez DOCKERHUB_USERNAME}/microcrm-front:latest
     pull_policy: always
     ports:
@@ -24,4 +37,9 @@ services:
     init: true
     security_opt:
       - no-new-privileges:true
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+        tag: "p7-microcrm-front"
 
